@@ -1,4 +1,4 @@
-"""Load official task code and its exact postprocessor without running main.py."""
+"""加载官方任务代码和原始后处理函数，跳过 main.py 的主程序。"""
 
 import ast
 import contextlib
@@ -33,7 +33,7 @@ def load_official(repo=DEFAULT_REPO):
     )
     if changed:
         raise RuntimeError("Official M3ToolEval files have local modifications")
-    # A unique package ensures new task objects AND fresh stateful tool factories.
+    # 每次使用独立包名，确保任务对象和有状态工具的工厂函数都重新创建。
     name = "_codeact_official_" + uuid.uuid4().hex
     spec = importlib.util.spec_from_file_location(
         name, directory / "tasks" / "__init__.py",
@@ -41,7 +41,7 @@ def load_official(repo=DEFAULT_REPO):
     )
     package = importlib.util.module_from_spec(spec)
     sys.modules[name] = package
-    # Task construction prints reference answers. Never send this text to the agent.
+    # 构建任务时会打印参考答案，必须截留这些输出，避免泄露给智能体。
     construction_output = io.StringIO()
     with contextlib.redirect_stdout(construction_output), contextlib.redirect_stderr(construction_output):
         spec.loader.exec_module(package)
@@ -49,7 +49,7 @@ def load_official(repo=DEFAULT_REPO):
     source = (directory / "main.py").read_text(encoding="utf-8")
     node = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == "postprocess_fn")
     namespace = {"re": re}
-    # Execute only the original postprocessor; avoid CLI, API SDK and unused imports.
+    # 只执行原始后处理函数，跳过命令行入口、API 客户端和无关依赖。
     exec(compile(ast.Module(body=[node], type_ignores=[]), str(directory / "main.py"), "exec"), namespace)
     fingerprints = {}
     for path in sorted(directory.rglob("*")):

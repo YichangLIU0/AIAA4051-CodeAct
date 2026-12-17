@@ -1,4 +1,4 @@
-"""Run DEV or EVAL with the course supplement's unmodified JSON files."""
+"""使用课程提供的原始 JSON 配置运行 DEV 或 EVAL 实验。"""
 
 import argparse
 from collections import Counter
@@ -77,7 +77,7 @@ SUPPORTED_CONDITIONS = ("A", "B", *REFERENCE_CONDITIONS)
 
 
 def visible_feedback(original, events, condition, settings):
-    """A keeps Python output. B adds a full trace. C_REF replaces duplicate returns."""
+    """A 保留 Python 输出，B 增加完整工具轨迹，C_REF 用行号引用替换重复返回值。"""
     if condition not in SUPPORTED_CONDITIONS:
         raise ValueError(f"Unknown feedback condition: {condition}")
     limit, marker = settings["limits"]["feedback_characters"], settings["truncation_marker"]
@@ -86,7 +86,7 @@ def visible_feedback(original, events, condition, settings):
         fmt = settings["full_trace_format"]
         text = full_trace_feedback(original, events, fmt)
         if condition in REFERENCE_CONDITIONS:
-            # A truncated final line cannot establish an exact match.
+            # 截断后的最后一行可能不完整，不能用于整行匹配。
             output = original.split("\n")
             if original.endswith(marker):
                 output = original[:-len(marker)].split("\n")[:-1]

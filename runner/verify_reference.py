@@ -1,4 +1,4 @@
-"""Replay C_REF feedback and audit scoring and API usage from course-runner logs."""
+"""根据运行日志重建 C_REF 反馈，核对评分和 API 用量。"""
 
 import argparse
 import json

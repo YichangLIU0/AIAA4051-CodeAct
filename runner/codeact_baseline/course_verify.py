@@ -1,4 +1,4 @@
-"""Exercise the course DEV protocol offline on the same Linux environment."""
+"""在运行实验的 Linux 环境中离线检查课程 DEV 流程。"""
 
 import argparse
 import json

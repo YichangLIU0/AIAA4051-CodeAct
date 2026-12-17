@@ -1,4 +1,4 @@
-"""Restore the pinned official Git checkout from the official repository."""
+"""从官方仓库检出实验指定的 Git 提交。"""
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory

@@ -1,4 +1,4 @@
-"""Wait for the job-local model service and record one generation sanity request."""
+"""等待当前作业的模型服务就绪，发送一次生成请求并记录结果。"""
 import argparse
 import json
 import os

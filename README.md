@@ -15,7 +15,7 @@ python -B -m codeact_baseline.course --split EVAL --conditions A B C_REF --outpu
 
 ## Reproduce the report offline
 
-Copy `raw/`, `tokenizer/`, `index.csv` and `SHA256SUMS` from the separate course submission's `Section5_Reproduction/` into the directory of the same name here. Keep the Python files byte-identical for checksum validation. The default reference check also needs these records.
+Copy `raw/`, `tokenizer/` and `index.csv` from the separate course submission's `Section5_Reproduction/` into the directory of the same name here. Keep this repository's `SHA256SUMS` and Python files together. The Chinese docstrings change the checksum of `feedback.py`. The default reference check also needs these records.
 
 Use Python 3.12 with assertions enabled. From the submission root run
 

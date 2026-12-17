@@ -1,4 +1,4 @@
-"""Capture execution details and write task records."""
+"""捕获执行细节并写入任务记录。"""
 import contextlib
 import json
 from pathlib import Path
@@ -46,7 +46,7 @@ def record_execution_output(repl_module, captures):
     def show_original_traceback(shell, exc_tuple=None, *args, **kwargs):
         nonlocal traceback_count
         traceback_count += 1
-        # Logging wrappers must not introduce extra model-visible traceback frames.
+        # 从模型可见的异常堆栈中移除日志包装函数引入的额外栈帧。
         etype, value, tb = exc_tuple if exc_tuple is not None else sys.exc_info()
         if value is not None:
             value.__traceback__ = remove_recorder_frames(value.__traceback__)
@@ -67,7 +67,7 @@ def record_execution_output(repl_module, captures):
                     "display_outputs": [snapshot(output.data) for output in captured.outputs],
                     "traceback_shown": traceback_count > before,
                 })
-    # The original REPL still performs execution, truncation and formatting.
+    # 代码执行、输出截断和格式化仍由官方交互式解释器负责。
     with patch.object(repl_module.io, "capture_output", observed), patch.object(
         repl_module.InteractiveShell, "showtraceback", show_original_traceback
     ):

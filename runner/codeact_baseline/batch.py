@@ -1,4 +1,4 @@
-"""Validate the task split before starting an experiment."""
+"""实验开始前检查任务划分。"""
 from .upstream import OFFICIAL_COMMIT
 
 

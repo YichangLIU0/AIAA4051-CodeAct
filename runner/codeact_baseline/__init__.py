@@ -1,1 +1,1 @@
-"""Course-protocol runner around the unmodified official CodeAct executor."""
+"""按课程实验协议调用未经修改的官方 CodeAct 执行器。"""

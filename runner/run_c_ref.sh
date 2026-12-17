@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run from the extracted package. The optional output is a new directory.
+# 在 runner 目录下运行。若指定输出目录，请使用尚未创建的路径。
 set -euo pipefail
 usage() {
     cat <<'HELP'

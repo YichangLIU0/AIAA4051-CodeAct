@@ -1,4 +1,4 @@
-"""Isolated execution of one course task's official tools and Python state."""
+"""在独立进程中执行单个任务的官方工具，并维护该任务的 Python 状态。"""
 
 import ast
 import ctypes
@@ -21,7 +21,7 @@ class ToolLimitReached(BaseException):
 
 
 def load_tools(repo, category):
-    """Load only the definitions above TASKS, with the official executor."""
+    """使用官方执行器，只加载 TASKS 之前的定义。"""
     directory = repo / "scripts/eval/m3tooleval/tasks"
     package = ModuleType("_course_executor")
     package.__path__ = [str(directory)]
@@ -41,7 +41,7 @@ def load_tools(repo, category):
         if category == "web_browsing" and isinstance(node, ast.With) and any(
             isinstance(child, ast.Name) and child.id == "METADATA" for child in ast.walk(node)
         ):
-            continue  # This file contains the answer key, not the rendered tool pages.
+            continue  # 跳过存放标准答案的文件，工具显示的页面从其他文件加载。
         definitions.append(node)
     else:
         raise RuntimeError("Expected a TASKS declaration after the official tool definitions")
@@ -54,7 +54,7 @@ def load_tools(repo, category):
 
 
 def restrict_syscalls():
-    """Leave computation and existing stdio available, with no path or network I/O."""
+    """保留计算和已有的标准输入输出，限制文件路径访问和网络通信。"""
     seccomp = ctypes.CDLL("libseccomp.so.2", use_errno=True)
     seccomp.seccomp_init.argtypes = [ctypes.c_uint32]
     seccomp.seccomp_init.restype = ctypes.c_void_p
@@ -65,7 +65,7 @@ def restrict_syscalls():
     context = seccomp.seccomp_init(0x00050000 | errno.EPERM)
     if not context:
         raise RuntimeError("Could not initialize the execution filter")
-    # No open*, socket, execve, fork, ptrace, filesystem mutations, or descriptor passing.
+    # 禁用 open 系列调用、socket、execve、fork、ptrace、文件系统修改和文件描述符传递。
     available = """read write readv writev close lseek fstat newfstatat ioctl
         mmap mprotect munmap mremap brk madvise futex getrandom getpid gettid
         getuid geteuid getgid getegid clock_gettime clock_getres clock_nanosleep
@@ -112,7 +112,7 @@ class Executor:
         for name, function in task._ns.items():
             task._ns[name] = self.record(name, function)
         task.repl = repl.PythonREPL(task._ns, timeout=limits["action_seconds"])
-        # An in-memory history preserves the official display without writing host files.
+        # 将历史记录保存在内存中，保留官方显示格式，避免写入宿主机文件。
         task.repl.shell.history_manager.enabled = False
 
     def record(self, name, function):
@@ -133,7 +133,7 @@ class Executor:
                         try:
                             check_code(expression, "eval")
                         except SyntaxError:
-                            pass  # The official calculator handles malformed expressions.
+                            pass  # 格式错误的表达式交由官方计算器处理。
                 result = function(*args, **kwargs)
                 event.update(status="returned", return_value=snapshot(result))
                 return result
@@ -153,7 +153,7 @@ class Executor:
         except (SyntaxError, ValueError) as exc:
             result = f"{type(exc).__name__}: {exc}"
         else:
-            # The official REPL uses integer alarms. Use the remaining task time if shorter.
+            # 官方交互式解释器按整秒计时。若任务剩余时间更短，则以剩余时间为限。
             @self.repl.contextmanager
             def time_limit(_seconds):
                 def timeout(_signum, _frame):
@@ -176,7 +176,7 @@ def main():
     repo, category, config = sys.argv[1:]
     limits = json.loads(config)
     task, mode, repl = load_tools(Path(repo), category)
-    # Warm the display and computation imports before closing filesystem access.
+    # 限制文件系统访问前，预先导入显示和计算所需的模块。
     for name in sorted(COMPUTATION_MODULES):
         importlib.import_module(name)
     import IPython.core.ultratb  # noqa: F401
