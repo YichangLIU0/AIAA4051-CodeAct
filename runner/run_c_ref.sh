@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 启动一次实验。读取条件和数据划分，连接已有推理服务或启动本地服务，再调用 course.py。
 # 在 runner 目录下运行。若指定输出目录，请使用尚未创建的路径。
 set -euo pipefail
 usage() {

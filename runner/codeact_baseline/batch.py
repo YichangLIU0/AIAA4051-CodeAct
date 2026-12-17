@@ -1,3 +1,4 @@
+# 检查任务清单、官方版本和数据划分，防止 DEV 与 EVAL 使用重复题目。
 """实验开始前检查任务划分。"""
 from .upstream import OFFICIAL_COMMIT
 

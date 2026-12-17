@@ -1,3 +1,4 @@
+# 实验主入口。读取任务和预算，调度模型与工具交互，保存逐轮轨迹、预测和离线评分。
 """使用课程提供的原始 JSON 配置运行 DEV 或 EVAL 实验。"""
 
 import argparse
@@ -54,6 +55,7 @@ def course_prompt(task, mode, settings):
     return prompt + settings["initial_contract"]
 
 
+# 字符串只忽略首尾空白，仍区分大小写。数值要求有限，绝对误差最多为 10⁻⁶。
 def score_answer(answer, reference):
     if answer is None:
         return False
@@ -72,6 +74,7 @@ def score_answer(answer, reference):
         return False
 
 
+# 论文 C 使用 C_REF。论文 D 关闭引用后与 B 等价，统计时直接复用 B 的记录。
 REFERENCE_CONDITIONS = ("C_REF", "C_REF_SINGLE_LINE", "C_REF_UNNUMBERED", "C_REF_NO_SHORTER_RULE")
 SUPPORTED_CONDITIONS = ("A", "B", *REFERENCE_CONDITIONS)
 
@@ -84,19 +87,23 @@ def visible_feedback(original, events, condition, settings):
     text = original
     if condition != "A" and events:
         fmt = settings["full_trace_format"]
+        # 先按 B 生成完整轨迹。引用版若超出字符上限，后面仍可按 B 的规则截断。
         text = full_trace_feedback(original, events, fmt)
         if condition in REFERENCE_CONDITIONS:
             # 截断后的最后一行可能不完整，不能用于整行匹配。
             output = original.split("\n")
             if original.endswith(marker):
                 output = original[:-len(marker)].split("\n")[:-1]
+            # 三项消融分别限制为单行、去掉行号、允许引用不比原文短。完整 C_REF 使用默认规则。
             compact = full_trace_feedback(original, events, fmt, output,
                                           single_line=condition == "C_REF_SINGLE_LINE",
                                           allow_longer_reference=condition == "C_REF_NO_SHORTER_RULE")
             if len(compact) <= limit:
+                # 先按带行号的版本判断是否能放入反馈，再把符合条件的引用改成统一占位符。
                 if condition == "C_REF_UNNUMBERED":
                     return full_trace_feedback(original, events, fmt, output, unnumbered=True)
                 return compact
+    # 为截断标记预留空间。A 和没有工具事件的轮次也受同一字符上限约束。
     if len(text) > limit:
         text = text[:limit - len(marker)] + marker
     return text
@@ -105,22 +112,28 @@ def visible_feedback(original, events, condition, settings):
 def full_trace_feedback(original, events, fmt, output_lines=None, *,
                         single_line=False, unnumbered=False, allow_longer_reference=False):
     trace = []
+    # 按实际调用顺序编号。工具序号和下文引用的 Python 输出行号相互独立。
     for index, event in enumerate(events, 1):
         if event["status"] == "returned":
             result = event["return_value"]
             outcome = repr(result)
             if output_lines is not None:
+                # 字符串的 repr 带引号并转义换行，print 通常输出原文，因此两种形式都要尝试。
                 candidates = (outcome, result) if isinstance(result, str) else (outcome,)
                 reference = None
                 for candidate in candidates:
                     lines = candidate.split("\n")
                     if single_line and len(lines) != 1:
                         continue
+                    # 逐行滑动，要求连续整行完全相同，避免把 5 错配到 1050。每个候选只取首次匹配。
                     for start in range(len(output_lines) - len(lines) + 1):
                         end = start + len(lines)
                         if output_lines[start:end] == lines:
+                            # 切片 [start:end] 左闭右开。下标 0、1、2 对应第 1 至 3 行，所以只给 start 加 1。
                             span = f"line {end}" if len(lines) == 1 else f"lines {start + 1}-{end}"
                             marker = f"[Python output {span}]"
+                            # 比较字符数以免每次调用分词器。默认保留更短的写法，长度相等时保留原文。
+                            # 取消长度限制时允许首次匹配更长，后续候选仍可用更短的引用替换它。
                             if (len(marker) < len(reference or outcome)
                                     or (reference is None and allow_longer_reference)):
                                 reference = marker
@@ -128,8 +141,10 @@ def full_trace_feedback(original, events, fmt, output_lines=None, *,
                 if reference is not None:
                     outcome = "[see Python output]" if unnumbered else reference
         else:
+            # 失败或被预算拦截的调用保留异常类型和消息，供模型下一轮修正。
             error = event["exception"]
             outcome = error["type"] + ": " + error["message"]
+        # 只替换轨迹里的返回值。工具名、参数、状态和末尾的 Python 输出都保留。
         trace.append(fmt["event"].format(index=index, tool=event["tool"], args_repr=repr(event["args"]),
                      kwargs_repr=repr(event["kwargs"]), execution_status=event["status"], result_or_error=outcome))
     return fmt["prefix"] + "\n".join(trace) + fmt["python_separator"] + original
@@ -236,6 +251,7 @@ def interaction_budget_exhausted(limits, interaction_turns, generated_tokens, to
             or tool_attempts >= limits["tool_attempts_per_task"])
 
 
+# 一次运行对应一道题、一个条件和一次重复。每题创建新进程，同一题的多轮动作共享变量。
 def run_episode(upstream, task, condition, settings, client, folder, repo):
     folder.mkdir(parents=True, exist_ok=False)
     limits = settings["limits"]
@@ -256,6 +272,7 @@ def run_episode(upstream, task, condition, settings, client, folder, repo):
                 interaction_turns = 0
                 while True:
                     available = limits["total_generated_tokens"] - total_output
+                    # 达到轮次或工具上限，或生成预算只够最终回答时，转入只允许回答的最后一轮。
                     final = interaction_budget_exhausted(limits, interaction_turns, total_output, tool_calls)
                     if final:
                         messages.append({"role": "user", "content": settings["final_answer_request"]})
@@ -271,6 +288,7 @@ def run_episode(upstream, task, condition, settings, client, folder, repo):
                     response = client.complete(payload, remaining())
                     usage = response["usage"]
                     record["api"].update(response=response, usage=usage, seconds=time.monotonic() - call_started)
+                    # 输入按本轮完整消息历史计费，早期反馈会多次进入上下文。输出预算只累计生成的 token。
                     n_input, n_output = usage["prompt_tokens"], usage["completion_tokens"]
                     if n_input != prompt_tokens or not 0 <= n_output <= payload["max_tokens"]:
                         raise RuntimeError("vLLM token accounting differs from the request budget")
@@ -284,6 +302,7 @@ def run_episode(upstream, task, condition, settings, client, folder, repo):
                     parsed = task.parse_generation(processed)
                     record.update(raw_generation=generation, postprocessed_generation=processed, parsed=parsed)
                     messages.append({"role": "assistant", "content": processed})
+                    # 第一次提交答案即结束。最后一轮若仍提出动作，记录失败并跳过执行。
                     if parsed["type"] == "answer":
                         answer, end_reason = parsed["content"], "final_answer"
                     elif final:
@@ -291,6 +310,7 @@ def run_episode(upstream, task, condition, settings, client, folder, repo):
                     elif n_input + n_output >= limits["context_tokens"]:
                         end_reason = "context_limit"
                     elif parsed["type"] == "action":
+                        # 执行模型给出的代码。工具事件记录每次调用，原始输出只反映解释器实际展示的内容。
                         outcome = worker.execute(parsed["content"], max(0.001, min(remaining(), limits["action_seconds"])))
                         record.update(outcome)
                         tool_calls = outcome["tool_attempts_task"]
@@ -299,6 +319,7 @@ def run_episode(upstream, task, condition, settings, client, folder, repo):
                         if parsed.get("extra_info"):
                             original += "\n*Extra reminder: " + parsed["extra_info"]
                         record["original_feedback"] = original
+                        # 用户消息中的反馈决定模型下一轮看到什么。日志另存原始输出，便于回放时重建 B 和 C。
                         record["model_visible_feedback"] = visible_feedback(
                             original, outcome["tool_calls"], condition, settings,
                         )
@@ -324,6 +345,7 @@ def run_episode(upstream, task, condition, settings, client, folder, repo):
                 log.write(json.dumps(record, ensure_ascii=False) + "\n")
             if worker is not None:
                 worker.close()
+    # 交互结束后才读取标准答案评分，避免模型利用正确性提示继续尝试。
     success = score_answer(answer, task.expected_output)
     result = {"task_id": task.name, "condition": condition, "success": success, "final_answer": answer,
               "end_reason": end_reason, "error": error, "model_calls": model_calls, "tool_calls": tool_calls,

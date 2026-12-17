@@ -1,3 +1,4 @@
+# 根据逐轮记录重建反馈，核对下一轮请求、最终评分和模型报告的 token 用量。
 """根据运行日志重建 C_REF 反馈，核对评分和 API 用量。"""
 
 import argparse
@@ -73,6 +74,7 @@ def verify_episode(folder, row, settings):
         counts["reference_rounds"] += changed
         if index + 1 < len(turns):
             next_turn = turns[index + 1]
+            # 重新拼接下一轮的完整输入，确认生成的反馈确实传给了模型。
             history = messages + [{"role": "assistant", "content": turn["postprocessed_generation"]},
                                   {"role": "user", "content": feedback}]
             if next_turn["phase"] == "final":

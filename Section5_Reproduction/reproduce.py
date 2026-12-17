@@ -1,3 +1,4 @@
+# 第五章复算入口。校验输入，读取逐题记录，统计成功率和成本，生成配对分析及回放结果。
 from pathlib import Path
 import csv,json,hashlib,collections,sys
 from feedback import visible_feedback
@@ -21,8 +22,10 @@ for line in (root/'SHA256SUMS').read_text().splitlines():
     sha,name=line.split('  ',1)
     assert hashlib.sha256((root/name).read_bytes()).hexdigest()==sha,name
 print('Input checksums OK',flush=True)
+# 这里的 D 是主 DEV 数据集的缩写。论文方法 D 复用 B，不新增运行记录。
 E,D,L,S='main_EVAL','main_DEV','ablation_DEV','extended_DEV'
 C='C_REF'
+# 这些是报告中的正确数，用来核对复算结果。每条记录的正确性来自 offline_score.json。
 expected={E:{'A':57,'B':66,C:71},D:{'A':10,'B':42,C:41},
           L:{'B':39,C:42,C+'_SINGLE_LINE':39,C+'_UNNUMBERED':42,C+'_NO_SHORTER_RULE':42},
           S:{'B':36,C:38}}
@@ -44,10 +47,12 @@ with (root/'index.csv').open() as f:
         p=read(path/'prediction.json')
         o=read(path/'offline_score.json')
         t=p['task_id']
+        # 同一题会在不同实验、方法和轮次中重复出现，用四个字段共同标识一次运行。
         k=g,m,i,t
         assert k not in runs and m in expected[g] and t==o['task_id'] and p['condition']==m
         trace=list(map(json.loads,(path/'trajectory.jsonl').read_bytes().splitlines()))
         assert len(trace)==p['model_calls'],k
+        # 把各轮 API 用量相加，核对单题总量，失败任务消耗的 token 也计入成本。
         for field,key in [('input_tokens','prompt_tokens'),('output_tokens','completion_tokens')]:
             assert p[field]==sum(x['api']['usage'][key] for x in trace),k
         tr[k]=trace
@@ -80,6 +85,7 @@ for g,methods in expected.items():
 save('summary',summary)
 save('categories',categories)
 def change(x,y):return 100*(y/x-1)
+# 比较 B 和 C 时，先汇总所有运行的 token，再计算 100 × (1 − C/B)。逐题百分比的平均值可能不同。
 def compare(x,y):
     return dict(saved=x['tokens']-y['tokens'],savings_pct=-change(x['tokens'],y['tokens']),
                 gain_pp=y['accuracy_pct']-x['accuracy_pct'],time_change_pct=change(x['mean_wall_seconds'],y['mean_wall_seconds']),
@@ -104,9 +110,11 @@ tasks=sorted({x['task'] for x in subset(E,C)})
 def vec(m,k):return np.array([sum(r[k] for r in subset(E,m) if r['task']==t) for t in tasks])
 b,c=[vec(m,'tokens') for m in ('B',C)]
 delta=vec(C,'correct')-vec('B','correct')
+# 以题目为单位有放回抽样 10,000 次。每次抽取 27 题，每题保留 B 和 C 的三轮配对记录。
 ix=np.random.default_rng(4051).integers(0,27,(10000,27))
 report['bootstrap_95']={'accuracy_pp':np.percentile(100*delta[ix].sum(1)/81,[2.5,97.5]).tolist(),
     'savings_pct':np.percentile(100*(1-c[ix].sum(1)/b[ix].sum(1)),[2.5,97.5]).tolist()}
+# 逐次移除一道题的三轮数据，剩余 78 次运行，用于检查结论是否过度依赖单道题。
 save('tasks',[dict(task=t,B=b[j],C=c[j],saved_pct=100*(1-c[j]/b[j]),extra_success=delta[j],
                    leave_out_savings_pct=100*(1-(sum(c)-c[j])/(sum(b)-b[j])),leave_out_gain_pp=100*(sum(delta)-delta[j])/78) for j,t in enumerate(tasks)])
 report['cost_lower_equal_higher']=[int(sum(q)) for q in (c<b,c==b,c>b)]
@@ -137,6 +145,7 @@ for m,(feedback,code) in {'B':(30,21),C+'_SINGLE_LINE':(18,12),C+'_UNNUMBERED':(
     assert (stat['feedback'],stat['next_action'],stat['later_code'])==(feedback,0,code)
     changes.append(dict(variant=m,**stat))
 save('behavior',changes)
+# 按题目与轮次配对，记录反馈和动作首次分歧的位置。时间先后本身不能证明因果关系。
 pairs=[]; cases=[]; multi=[]
 for x in subset(E,'B'):
     i,t=int(x['repeat']),x['task']

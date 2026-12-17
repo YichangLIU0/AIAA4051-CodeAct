@@ -1,3 +1,4 @@
+# 在独立进程中运行一道题的 Python 代码，记录工具事件并限制执行时间和调用次数。
 """在独立进程中执行单个任务的官方工具，并维护该任务的 Python 状态。"""
 
 import ast
@@ -119,7 +120,7 @@ class Executor:
         @functools.wraps(function)
         def call(*args, **kwargs):
             event = {"tool": name, "args": snapshot(args), "kwargs": snapshot(kwargs)}
-            self.events.append(event)
+            self.events.append(event)  # 先登记调用，超限时也能在轨迹中看到被拦截的尝试。
             if self.attempts >= self.limits["tool_attempts_per_task"] or self.action_attempts >= self.limits["tool_attempts_per_action"]:
                 event.update(status="blocked", exception={"type": "ToolLimitReached", "message": "Tool call limit reached. Call was not executed."})
                 raise ToolLimitReached(event["exception"]["message"])
@@ -136,7 +137,7 @@ class Executor:
                             pass  # 格式错误的表达式交由官方计算器处理。
                 result = function(*args, **kwargs)
                 event.update(status="returned", return_value=snapshot(result))
-                return result
+                return result  # 日志保存快照，调用方收到工具的原始返回值。
             except BaseException as exc:
                 event.update(status="exception", exception={"type": type(exc).__name__, "message": str(exc)})
                 raise
@@ -145,7 +146,7 @@ class Executor:
         return call
 
     def execute(self, code, seconds):
-        self.events = []
+        self.events = []  # 仅清空本轮事件，整题的调用计数继续累计。
         self.action_attempts = 0
         captures = []
         try:

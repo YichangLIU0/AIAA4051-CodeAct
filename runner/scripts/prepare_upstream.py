@@ -1,3 +1,4 @@
+# 从 GitHub 获取官方 CodeAct 仓库，检查提交版本及评测目录是否有改动。
 """从官方仓库检出实验指定的 Git 提交。"""
 from pathlib import Path
 import subprocess
